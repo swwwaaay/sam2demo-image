@@ -43,13 +43,14 @@ foreach ($url in $urls) {
 Write-Host "`nAll model files downloaded successfully into: $destDir"
 
 # ---- Clone or update the segment-anything-2-real-time repo ----
+# 使用原始 SAM2 实时仓库，而不是你自己空的仓库
 if (!(Test-Path "segment-anything-2-real-time")) {
-    Write-Host "`nCloning segment-anything-2-real-time repository..."
-    git clone https://github.com/NomanAnjum09/segment-anything-2-real-time.git
+    Write-Host "`nCloning segment-anything-2-real-time repository from Gy920..."
+    git clone https://github.com/Gy920/segment-anything-2-real-time.git
 } else {
-    Write-Host "`nRepository already exists. Pulling latest changes..."
+    Write-Host "`nRepository already exists. Pulling latest changes from Gy920..."
     Set-Location "segment-anything-2-real-time"
-    git pull origin main
+    git pull https://github.com/Gy920/segment-anything-2-real-time.git main
     Set-Location ..
 }
 

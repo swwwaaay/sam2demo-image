@@ -1,49 +1,45 @@
-
 Semi-Supervised Annotation with SAM2 (PyQt5)
 ============================================
 
-An interactive annotation tool built on **Segment Anything 2 (SAM2)** with a clean **PyQt5** interface. Annotate with hover + click-refine, assign classes, save **YOLO segmentation** labels, and **propagate** those labels through an entire image folder. Includes a blocking progress dialog during propagation and smart merging so multiple runs _append_ labels without overwriting.
+An interactive annotation tool built on **Segment Anything 2 (SAM2)** with a clean **PyQt5** interface.  
+You can:
+
+- Hover to preview masks and refine them with clicks;
+- Manage your own label list (add / rename / delete);
+- Save per-image **YOLO segmentation** labels (`.txt`) and **JSON (labelme-style with COCO polygons)**;
+- Propagate labels through an entire image folder;
+- Extract frames from a video and annotate them in one go.
 
 This app uses the SAM2 backend from: https://github.com/Gy920/segment-anything-2-real-time
 
 * * *
 
-✨ Features
-----------
+Features
+--------
 
-*   🖱️ **Hover** segmentation preview + **click refine** (add/subtract points).
-*   🏷️ Sidebar **class list** (customizable via `--classes`).
-*   💾 Save annotations as **YOLO-seg polygons** (`.txt` per image).
-*   📂 **Folder browser** (loads images on demand to avoid RAM spikes).
-*   🔁 **Propagation** using SAM2’s camera/video propagator (seeded by your clicks).
-*   ➕ **Merges** new propagation results into existing `.txt` files (no overwrite).
-*   ⏳ **Blocking progress dialog** with per-image status during propagation.
-
-* * *
-
-🎬 Demo
--------
-
-▶️ **YouTube:** 
-
-[![Watch the video](https://img.youtube.com/vi/I1uTubkGndo/0.jpg)](https://www.youtube.com/watch?v=I1uTubkGndo)
-
-Click Thumbnail to see demo on youtube.
+- 🖱 Hover segmentation preview + click refine (add / subtract points).
+- 🏷 Right sidebar class list, managed entirely in the GUI.
+- 💾 Save annotations as YOLO-seg polygons (`.txt` per image).
+- 💾 Save per-image JSON annotations (labelme-style, COCO polygons).
+- 📂 Folder browser (loads images on demand to avoid RAM spikes).
+- 🎞 Extract frames from video via `File -> Extract Frames from Video`.
+- 🔁 Propagation using SAM2’s camera/video propagator (seeded by your clicks).
+- ⏱ Blocking progress dialog with per-image status during propagation.
 
 * * *
 
 📁 Repository Layout
 --------------------
 
-    Semi_supervised_annotation_with_SAM2/
-    ├─ run.py                 # Main PyQt5 app
-    ├─ src/                       # Helpers (ObjRecord, Click, etc.)
-    ├─ models/                    # (Populated by ./download.sh)
-    ├─ images/                    # Your image folder(s)
+    <repo_root>/
+    ├─ run.py                         # Main PyQt5 app
+    ├─ src/                           # Helpers (ObjRecord, Click, UI, SAM2 wrapper)
+    ├─ models/                        # SAM2 checkpoints (.pt)
+    ├─ segment-anything-2-real-time/  # Gy920's real-time SAM2 backend
     ├─ requirements.txt
-    ├─ download.sh                # Downloads SAM2 checkpoints and sam2 repo
-    └─ README.md
-    
+    ├─ download.ps1                   # (Windows) download checkpoints + backend
+    ├─ download_models.sh             # (Linux/macOS) download checkpoints + backend
+    └─ Readme.md
 
 * * *
 
@@ -52,159 +48,216 @@ Click Thumbnail to see demo on youtube.
 
 ### 1) Clone this project
 
-    git clone https://github.com/NomanAnjum09/Semi_supervised_annotation_with_SAM2
-    cd Semi_supervised_annotation_with_SAM2
-    
-### 2) Download checkpoints and SAM repo
+```bash
+git clone <this-repo-url>
+cd <this-repo-folder>
+```
 
-    ./download.sh
+### 2) Download checkpoints and real-time SAM2 backend
+
+**Windows (PowerShell)**
+
+```powershell
+.\download.ps1
+```
+
+**Linux / macOS (bash)**
+
+```bash
+bash download_models.sh
+```
+
+This will:
+
+- Create a `models/` directory and download `sam2.1_hiera_{tiny,small,large}.pt`;
+- Clone `segment-anything-2-real-time/` from Gy920 (real-time SAM2).
 
 ### 3) Create & activate a virtual environment
 
 **Linux / macOS (bash/zsh)**
 
-    python3 -m venv venv
-    source venv/bin/activate
-    python -m pip install --upgrade pip
-    
+```bash
+python3 -m venv venv
+source venv/bin/activate
+python -m pip install --upgrade pip
+```
 
 **Windows (PowerShell)**
 
-    python -m venv venv
-    .\venv\Scripts\Activate.ps1
-    python -m pip install --upgrade pip
-    
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+```
 
-### 4) Install the real-time SAM2 dependency (editable)
+### 4) Install the real-time SAM2 backend (editable)
 
-    cd segment-anything-2-real-time/
-    pip install -e .
-    cd ..
-    
+```bash
+cd segment-anything-2-real-time/
+pip install -e .
+cd ..
+```
 
 ### 5) Install project requirements
 
-    pip install -r requirements.txt
-    
+```bash
+pip install -r requirements.txt
+```
 
+> The code auto-selects **GPU if available** (`torch.cuda.is_available()`),
+> and falls back to CPU otherwise. No extra flags are required.
 
 * * *
 
 🚀 Running the App
 ------------------
 
-Annotate images in a folder and propagate:
+### Simplest (GUI-driven)
 
-    python sam2_ui.py \
-      --images path/to/your/images_folder \
-      --model_type large \
-      --classes Person Car Tree
-    
+From your virtual environment:
 
-### CLI Arguments
+```bash
+python run.py
+```
 
-*   `--images` : Folder containing images (PNG/JPG/BMP/TIFF/WEBP).
-*   `--model_type` : `tiny` | `small` | `large` — controls which checkpoint is used (downloaded via `download.sh`).
-*   `--classes` : Space-separated list of class names shown in the sidebar.
+The app opens with an empty canvas. Use the `File` menu to open data:
+
+- `File -> Open Folder` : choose an image folder (PNG/JPG/BMP/TIFF/WEBP)  
+  Right sidebar `Images` will list all images in that folder.
+- `File -> Open Image` : open a single image (any location).
+- `File -> Extract Frames from Video` : pick a video and an output folder;  
+  the app extracts frames into that folder and offers to load it for annotation.
+
+### Optional CLI arguments
+
+You can still preload a folder and model type from the command line:
+
+```bash
+python run.py --images path/to/your/images_folder --model_type large
+```
+
+- `--images` : Folder containing images.
+- `--model_type` : `tiny` | `small` | `large` (which checkpoint to use).
+- `--classes` : Initial class names. Usually you can leave this empty and
+  manage classes entirely from the GUI.
 
 * * *
 
-🖱️ How to Annotate
--------------------
+🖱 How to Annotate
+------------------
 
-*   Hover over the canvas → live SAM2 mask preview.
-*   **Left-click** = Add point (positive); **Right-click** = Subtract point (negative).
-*   Click a class in the sidebar to **save** the current object under that class.
-*   Click a saved (frozen) object to **edit** it; press **Delete** to remove it.
+- Hover over the canvas → live SAM2 mask preview.
+- **Right-click** = Add point (positive); **Left-click** = Subtract point (negative).
+- In the `Classes` panel:
+  - Use `+ 添加类别` to add new class names (e.g. `Person`, `Car`).
+  - Click a class to save the current mask as an object of that class.
+- Click a saved (frozen) object on the canvas to edit it; press **Delete** to remove it.
 
 ### Keyboard Shortcuts
 
-*   **Z** → Undo last click
-*   **C** → Clear clicks for current (pending) object
-*   **Delete** → Delete the object being edited
-*   **Esc** → Cancel editing / clear pending
+- **Z** : Undo last click
+- **C** : Clear clicks for current (pending) object
+- **Delete** : Delete the object being edited
+- **Esc** : Cancel editing / clear pending
 
 ### Images Panel
 
-The right panel lists images from the given folder. Click a filename to load that image on demand (keeps memory usage low). If a matching `.txt` already exists, polygons are loaded and rendered immediately.
+The right panel lists images from the current folder. Click a filename to load that image on demand (keeps memory usage low). If a matching `.txt` already exists, polygons are loaded and rendered immediately.
 
 * * *
 
-🔁 Propagation (Semi-Supervised)
---------------------------------
+🔁 Propagation & Saving
+----------------------
 
-1.  Open a frame, add clicks, and **save** one or more objects.
-2.  Press **Propagate**.
-3.  The app initializes SAM2’s camera propagator with this frame and your saved click prompts, then iterates the entire folder.
-4.  A **blocking progress dialog** appears, showing per-image status until completion.
+### Per-image save
+
+- `保存当前标注`：只保存当前图片的标注，不做传播。  
+  在图片旁边生成 / 更新：
+  - `xxx.txt` : YOLO-seg 标签；
+  - `xxx.json` : labelme 风格 JSON（每个对象一个 polygon，COCO 坐标）。
+
+### Propagation (Semi-Supervised)
+
+1. 打开一个文件夹，选中一张图片。
+2. 标注并保存一张或多张对象（点击类别名）。
+3. 点击 **Propagate**。
+4. 应用会使用这一帧上的点击作为种子，对整个文件夹运行 SAM2 的 camera propagator，并在右下角显示进度对话框。
 
 ### Merging Behavior
 
-*   Per-image labels are written to `<image_basename>.txt` alongside each image.
-*   Subsequent propagations **append/merge** new polygons; existing ones are preserved (exact duplicates are de-duplicated).
-*   Example: Run once with two objects; run again later for a third object → the second run appends only the new object’s polygons.
+- 对每张图片：
+  - YOLO 标签写入 `<image_basename>.txt`；
+  - JSON 标签写入 `<image_basename>.json`。
+- 多次传播会追加 / 合并新结果；已有对象会被保留（完全重复的 polygons 有简单去重）。
+
+### Clearing Labels
+
+- `清除当前标注`：只清除当前图片的所有掩码（内存）并删除其 `xxx.txt` / `xxx.json` 文件。
+- `清空文件夹标签`：清空当前文件夹中所有图片的标签文件（`*.txt`、`*.json`），方便从头重做一个数据集。
 
 * * *
 
-📦 YOLO Segmentation Format
----------------------------
+📦 Label Formats
+----------------
 
-For an image `img001.jpg`, a file `img001.txt` is created:
+### YOLO Segmentation (`img001.txt`)
 
-    0 0.123456 0.234567 0.223456 0.234567 0.300000 0.400000 ...
-    2 0.543210 0.678910 0.600000 0.700000 ...
-    
+```text
+0 0.123456 0.234567 0.223456 0.234567 0.300000 0.400000 ...
+2 0.543210 0.678910 0.600000 0.700000 ...
+```
 
-*   Each line = one polygon/object.
-*   `class_id` followed by normalized `x1 y1 x2 y2 ... xN yN`.
-*   Multiple polygons per file are supported.
+- Each line = one polygon/object.
+- `class_id` followed by normalized `x1 y1 x2 y2 ... xN yN`.
+- Multiple polygons per file are supported.
 
-* * *
+### JSON (labelme-style with COCO polygons)
 
-⚡ Performance Tips
-------------------
+For the same image `img001.jpg`, a `img001.json` is created:
 
-*   Use **CUDA** if available (`torch.cuda.is_available()`) for faster propagation.
-*   The app uses autocast (`bfloat16`) on CUDA for speed.
-*   Very large images will slow down propagation; consider downscaling if needed.
+- Top-level fields:
+  - `imagePath`, `imageHeight`, `imageWidth`
+  - `shapes`: list of objects, each like:
 
-* * *
+    ```json
+    {
+      "label": "Person",
+      "points": [[x1, y1], [x2, y2], ...],
+      "shape_type": "polygon",
+      "flags": {}
+    }
+    ```
 
-# Troubleshooting
-- Qt “xcb” plugin errors on Linux
-    Use headless OpenCV and install system libs:
-    ```bash
-    python -m pip install --upgrade pip setuptools wheel
-    pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless numpy
-    pip install --no-cache-dir "numpy>=2.0" "opencv-python-headless>=4.8.1.78"
-
-
-    sudo apt-get install -y libxcb1 libx11-xcb1 libxkbcommon-x11-0 \
-    libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
-    libxcb-randr0 libxcb-xfixes0 libxcb-shape0 libxcb-sync1 libxcb-xinerama0 \
-    libglu1-mesa libopengl0
+You can parse this directly with labelme-style tooling or convert to COCO instances format.
 
 * * *
 
-🗺️ Roadmap
------------
+🚀 Performance Tips
+-------------------
 
-*   Polygon vertex editing (drag to adjust).
-*   Export to COCO JSON / Pascal VOC.
-*   Selective propagation (by class / checkbox list).
-*   Session autosave & undo/redo across sessions.
+- Use **CUDA** if available (`torch.cuda.is_available()`) for faster propagation.
+- On GPU, you can enable `torch.autocast` in your own scripts if needed for speed.
+- Very large images will slow down propagation; consider downscaling if needed.
+
+* * *
+
+🗺 Roadmap
+----------
+
+- Polygon vertex editing (drag to adjust).
+- Export to COCO instances / Pascal VOC.
+- Selective propagation (by class / checkbox list).
+- Session autosave & undo/redo across sessions.
 
 * * *
 
 🙏 Acknowledgements
 -------------------
 
-*   Meta AI — Segment Anything / SAM2
-*   PyQt5, OpenCV, NumPy, PyTorch
+- Meta AI – Segment Anything / SAM2
+- Gy920 – segment-anything-2-real-time backend
+- PyQt5, OpenCV, NumPy, PyTorch
 
 * * *
 
-📄 License
-----------
 
-MIT

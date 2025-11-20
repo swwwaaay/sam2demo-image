@@ -1,94 +1,60 @@
-import faulthandler, sys
-faulthandler.enable()  # 捕捉所有底层错误
-sys.stderr = sys.stdout  # 把错误重定向到标准输出
+import faulthandler
+import sys
+faulthandler.enable()
+sys.stderr = sys.stdout
 import logging
+import traceback
+
 logging.basicConfig(level=logging.DEBUG, stream=sys.stdout)
 
-
-# ======== 强制 SAM2 全程运行在 CPU 模式 ========
-# ============================================
-# 强制 SAM2 运行在 CPU (彻底屏蔽所有 CUDA 调用)
-# ============================================
-import os, torch
-
-# 禁用 GPU
-os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-torch.cuda.is_available = lambda : False
-
-# 拦截 .to("cuda")
-_old_to = torch.Tensor.to
-def _safe_to(self, device=None, *args, **kwargs):
-    if isinstance(device, str) and device.lower().startswith("cuda"):
-        device = "cpu"
-    return _old_to(self, device, *args, **kwargs)
-torch.Tensor.to = _safe_to
-
-# 拦截所有 .cuda() 调用
-def _safe_cuda(self, *args, **kwargs):
-    return self.cpu()
-torch.nn.Module.cuda = _safe_cuda
-
-print("✅ SAM2 now forced to run on CPU (CUDA calls disabled)")
-# ============================================
-
-
 import os
-os.environ["QT_QPA_PLATFORM"] = "windows"
+import os.path as osp
+
+# Basic Qt platform setup (tuned further in src/*)
+os.environ.setdefault("QT_QPA_PLATFORM", "windows")
+
 import torch
-torch.cuda.is_available = lambda : False
-os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-
-
-import os, os.path as osp
-os.environ.pop("QT_PLUGIN_PATH", None)                 # avoid cv2's plugin dir
-os.environ.setdefault("QT_QPA_PLATFORM", "xcb")        # prefer X11 on Linux
-try:
-    import PyQt5  # import first to locate its plugins
-    os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = osp.join(
-        osp.dirname(PyQt5.__file__), "Qt", "plugins", "platforms"
-    )
-except Exception:
-    pass
-
-import sys
 import argparse
 import cv2
-from PyQt5.QtWidgets import (QApplication)
+import numpy as np
+from PyQt5.QtWidgets import QApplication
+
 from src.helpers import list_image_paths
 from src.sam_helper import Sam2Helper
 from src.main_ui import MainWindow
+
+
 def parse_args():
     ap = argparse.ArgumentParser()
     ap.add_argument("--images", default="images", help="Folder with images to annotate")
     ap.add_argument("--model_type", default="large", help="SAM2 model type: tiny/small/large")
-    ap.add_argument("--classes", nargs="*", default=["A1","A2","A3","A4","A5","A6","B1","B2","B3","B4","B5",
-                                                     "B6","C1","C2","C3","C4","C5","C6"], help="Initial class names")
+    # 默认不预生成多组类别，交给用户在前端自行添加
+    ap.add_argument("--classes", nargs="*", default=[], help="Initial class names")
     return ap.parse_args()
 
 
-def get_model_config(type):
-    if type == "large":
+def get_model_config(kind: str):
+    if kind == "large":
         print("Loading Large Model")
         return "models/sam2.1_hiera_large.pt", "configs/sam2.1/sam2.1_hiera_l.yaml"
-    elif type == "small":
+    elif kind == "small":
         print("Loading Small Model")
         return "models/sam2.1_hiera_small.pt", "configs/sam2.1/sam2.1_hiera_s.yaml"
     else:
         print("Loading Tiny Model")
-        return "models/sam2.1_hiera_tiny.pt","configs/sam2.1/sam2.1_hiera_t.yaml"
+        return "models/sam2.1_hiera_tiny.pt", "configs/sam2.1/sam2.1_hiera_t.yaml"
+
 
 def main():
     args = parse_args()
 
-    # Resolve image list from folder
+    # Resolve image list from folder (if provided)
     image_paths = list_image_paths(args.images)
-    if not image_paths:
-        print(f"ERROR: No images found in folder: {args.images}", file=sys.stderr)
-        sys.exit(2)
+    images_dir = args.images if image_paths else None
 
-    # Build segmenter
+    # Build segmenter (device is chosen inside Sam2Helper: GPU if available, else CPU)
     try:
-        checkpoint , config = get_model_config(args.model_type)
+        checkpoint, config = get_model_config(args.model_type)
         seg = Sam2Helper(checkpoint, config)
     except Exception as e:
         print(f"[Sam2Helper Init Error] {e}", file=sys.stderr)
@@ -96,23 +62,33 @@ def main():
 
     app = QApplication(sys.argv)
 
-    # Load only the FIRST image initially (on demand for others)
-    first_path = image_paths[0]
-    img_bgr = cv2.imread(first_path, cv2.IMREAD_COLOR)
-    if img_bgr is None:
-        print(f"ERROR: Failed to read image: {first_path}", file=sys.stderr)
-        sys.exit(2)
+    # If we have frames, load the first; otherwise a blank canvas and let
+    # the user pick a folder via File -> Open Folder.
+    if image_paths:
+        first_path = image_paths[0]
+        img_bgr = cv2.imread(first_path, cv2.IMREAD_COLOR)
+        if img_bgr is None:
+            print(f"ERROR: Failed to read image: {first_path}", file=sys.stderr)
+            sys.exit(2)
+    else:
+        img_bgr = np.zeros((720, 1280, 3), dtype=np.uint8)
 
-    w = MainWindow(seg, img_bgr, classes=args.classes,
-                   images_dir=args.images, image_paths=image_paths)
+    w = MainWindow(
+        seg,
+        img_bgr,
+        classes=args.classes,
+        images_dir=images_dir,
+        image_paths=image_paths,
+    )
     w.show()
     sys.exit(app.exec_())
 
-import sys, traceback
 
-def excepthook(type, value, tb):
-    print("".join(traceback.format_exception(type, value, tb)))
-    sys.__excepthook__(type, value, tb)
+def excepthook(exc_type, value, tb):
+    # Print full traceback to stdout for easier debugging.
+    print("".join(traceback.format_exception(exc_type, value, tb)))
+    sys.__excepthook__(exc_type, value, tb)
+
 
 sys.excepthook = excepthook
 

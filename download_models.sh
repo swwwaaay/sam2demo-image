@@ -36,13 +36,13 @@ echo "All files downloaded successfully into: $DEST_DIR"
 
 
 # --- Clone segment-anything-2-real-time repo ---
-echo "Cloning segment-anything-2-real-time repository..."
+echo "Cloning segment-anything-2-real-time repository from Gy920..."
 if [ ! -d "segment-anything-2-real-time" ]; then
-    git clone https://github.com/NomanAnjum09/segment-anything-2-real-time.git
+    git clone https://github.com/Gy920/segment-anything-2-real-time.git
 else
-    echo "Repository already exists. Pulling latest changes..."
+    echo "Repository already exists. Pulling latest changes from Gy920..."
     cd segment-anything-2-real-time || exit
-    git pull origin main
+    git pull https://github.com/Gy920/segment-anything-2-real-time.git main
     cd ..
 fi
 

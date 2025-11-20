@@ -276,6 +276,7 @@ class HoverMaskViewer(QLabel):
     def has_pending(self) -> bool:
         """Do we have a mask-in-progress (clicks recorded but not saved)?"""
         return len(self._click_points) > 0
+
     def clear_pending(self):
         """
         Clear any in-progress (uncommitted) clicks/mask/score,
@@ -290,6 +291,25 @@ class HoverMaskViewer(QLabel):
 
         # Optionally tell the MainWindow to update UI
         mw = self.window()
+        if hasattr(mw, "show_score"):
+            mw.show_score(None)
+
+    def clear_all_objects(self):
+        """
+        Clear all saved objects and any pending clicks/masks on the current image.
+        Used when the user wants to wipe annotations for this frame.
+        """
+        self._objects.clear()
+        self._click_points.clear()
+        self._click_labels.clear()
+        self._last_mask = None
+        self._last_score = None
+        self._editing_original = None
+        self._redraw_overlay()
+
+        mw = self.window()
+        if hasattr(mw, "update_saved_count"):
+            mw.update_saved_count()
         if hasattr(mw, "show_score"):
             mw.show_score(None)
 

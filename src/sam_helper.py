@@ -1,26 +1,12 @@
-from typing import Tuple, List, Optional  # add this
+from typing import Tuple, List, Optional
 import numpy as np
 import cv2
-import os, sys, torch
+import os
+import sys
+import torch
 
-# ✅ 禁用 CUDA / GPU，让一切都走 CPU
-os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-torch.cuda.is_available = lambda : False
-
-# ✅ 若代码中使用 .to("cuda")，替换为 .to("cpu")
-_original_to = torch.Tensor.to
-def _safe_to(self, device=None, *args, **kwargs):
-    if isinstance(device, str) and device.lower().startswith("cuda"):
-        device = "cpu"
-    return _original_to(self, device, *args, **kwargs)
-torch.Tensor.to = _safe_to
-
-# ✅ 确保可以正确导入 sam2
+# Ensure we can import sam2 from the cloned repo
 sys.path.append(os.path.join(os.path.dirname(__file__), "..", "segment-anything-2-real-time"))
-
-from sam2.build_sam import build_sam2, build_sam2_camera_predictor
-from sam2.sam2_image_predictor import SAM2ImagePredictor
-
 
 from sam2.build_sam import build_sam2, build_sam2_camera_predictor
 from sam2.sam2_image_predictor import SAM2ImagePredictor
@@ -29,7 +15,12 @@ from sam2.sam2_image_predictor import SAM2ImagePredictor
 class Sam2Helper:
     def __init__(self, ckpt_path: str, cfg_path: str, device: Optional[str] = None):
         self.ann_frame_idx = 0
-        self.device = "cpu"
+        # Auto-select device: use CUDA if available, otherwise CPU,
+        # unless a specific device string is passed in.
+        if device is None:
+            self.device = "cuda" if self._torch_cuda_available() else "cpu"
+        else:
+            self.device = device
 
         self.kind = None
         self.predictor: Optional[SAM2ImagePredictor] = None
@@ -38,7 +29,6 @@ class Sam2Helper:
 
     def _torch_cuda_available(self) -> bool:
         try:
-            import torch
             return torch.cuda.is_available()
         except Exception:
             return False
@@ -46,13 +36,12 @@ class Sam2Helper:
     def _init_model(self, ckpt_path: str, config: str):
         try:
             # Propagator (video/camera tracker)
-            self.propagator = build_sam2_camera_predictor(config, ckpt_path, device="cpu")
-            if hasattr(self.propagator, "to"):
-              self.propagator.to("cpu")
+            self.propagator = build_sam2_camera_predictor(
+                config, ckpt_path, device=self.device
+            )
 
-# Image predictor (hover/click refine)
-            sam2 = build_sam2(config, ckpt_path, device="cpu")
-            sam2.to("cpu")
+            # Image predictor (hover/click refine)
+            sam2 = build_sam2(config, ckpt_path, device=self.device)
             self.predictor = SAM2ImagePredictor(sam2)
             self.kind = "sam2"
         except Exception as e:
@@ -75,12 +64,14 @@ class Sam2Helper:
         masks, scores, _ = self.predictor.predict(
             point_coords=pts,
             point_labels=labs,
-            multimask_output=True
+            multimask_output=True,
         )
         i = int(np.argmax(scores))
         return masks[i].astype(bool), float(scores[i])
 
-    def predict_from_point(self, x: int, y: int, positive: bool = True) -> Tuple[np.ndarray, float]:
+    def predict_from_point(
+        self, x: int, y: int, positive: bool = True
+    ) -> Tuple[np.ndarray, float]:
         return self.predict_from_points([(x, y)], [1 if positive else 0])
 
     # --- propagation ---
